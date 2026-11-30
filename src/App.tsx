@@ -13,7 +13,6 @@ import {
   Package,
   Menu,
   X,
-  Printer,
   Phone,
   Mail,
 } from 'lucide-react';
@@ -27,6 +26,8 @@ import ReviewsPage from './pages/ReviewsPage';
 import ProfilePage from './pages/ProfilePage';
 import { useAuth } from './contexts/AuthContext';
 
+const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/logo_Hablack_s_3d_8844261b.png`;
+
 export default function App() {
   const { user, loading } = useAuth();
   const [currentPage, setCurrentPage] = useState('home');
@@ -36,7 +37,11 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center">
-          <Printer className="h-10 w-10 text-primary-600 mb-3" />
+          <img
+            src={LOGO_SRC}
+            alt="Hablack's 3d"
+            className="h-14 w-14 object-contain mb-3"
+          />
           <p className="text-slate-500 text-sm font-medium">Carregant...</p>
         </div>
       </div>
@@ -88,9 +93,13 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('home')}
-              className="flex items-center gap-2 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-md"
+              className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-md"
             >
-              <Printer className="h-6 w-6 text-primary-600 shrink-0" />
+              <img
+                src={LOGO_SRC}
+                alt="Hablack's 3d"
+                className="h-9 w-9 object-contain shrink-0"
+              />
               <span className="text-lg font-bold font-heading text-slate-900 tracking-tight whitespace-nowrap shrink-0">
                 Hablack's 3d
               </span>
