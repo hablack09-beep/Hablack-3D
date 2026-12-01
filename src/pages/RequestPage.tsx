@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Mail, Phone, Camera, FileText, Calculator } from 'lucide-react';
+import OrderFormSection from '../components/OrderFormSection';
 
 export default function RequestPage() {
   const mailtoHref =
@@ -17,9 +18,12 @@ export default function RequestPage() {
           Demanar Figura o Clauer 3D
         </h1>
         <p className="text-lg text-slate-600 leading-relaxed">
-          Pots enviar-me la teva idea per correu electrònic o trucar-me directament per comentar el disseny, el preu i el lliurament.
+          Fes la teva comanda directament des del formulari o escriu-me per comentar el disseny, el preu i el lliurament.
         </p>
       </div>
+
+      {/* Online Order Form */}
+      <OrderFormSection id="request-comanda" />
 
       {/* Equal-Prominence Contact Actions: Email & Direct Call */}
       <motion.div

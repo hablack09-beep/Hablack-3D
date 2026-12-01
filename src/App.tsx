@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Home,
   User as UserIcon,
@@ -25,13 +25,116 @@ import ClubPricingPage from './pages/ClubPricingPage';
 import ReviewsPage from './pages/ReviewsPage';
 import ProfilePage from './pages/ProfilePage';
 import { useAuth } from './contexts/AuthContext';
+import AdminOrdersModal from './components/AdminOrdersModal';
+import { ADMIN_EMAIL, supabase } from './lib/supabase';
 
 const LOGO_SRC = `${import.meta.env.BASE_URL}assets/aistudio/logo_Hablack_s_3d_8844261b.png`;
+const OAUTH_PENDING_KEY = 'hablack_admin_oauth_pending';
 
 export default function App() {
   const { user, loading } = useAuth();
   const [currentPage, setCurrentPage] = useState('home');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [adminUserEmail, setAdminUserEmail] = useState<string | null>(null);
+  const [adminAuthChecked, setAdminAuthChecked] = useState(false);
+  const [adminAuthDeniedMessage, setAdminAuthDeniedMessage] = useState<string | null>(null);
+  const [isLoggingInAdmin, setIsLoggingInAdmin] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const handleSessionEvaluation = async (email: string | null | undefined, openIfAuthorized = false) => {
+      if (!isMounted) return;
+
+      if (!email) {
+        setAdminUserEmail(null);
+        setAdminAuthChecked(true);
+        return;
+      }
+
+      const normalized = email.trim().toLowerCase();
+      if (normalized !== ADMIN_EMAIL) {
+        await supabase.auth.signOut();
+        if (!isMounted) return;
+        sessionStorage.removeItem(OAUTH_PENDING_KEY);
+        setAdminUserEmail(null);
+        setAdminAuthDeniedMessage("Accés denegat: només l'administrador pot entrar");
+        setAdminAuthChecked(true);
+        setIsAdminOpen(true);
+        return;
+      }
+
+      setAdminAuthDeniedMessage(null);
+      setAdminUserEmail(normalized);
+      setAdminAuthChecked(true);
+
+      const wasPending = sessionStorage.getItem(OAUTH_PENDING_KEY) === '1';
+      if (wasPending || openIfAuthorized) {
+        sessionStorage.removeItem(OAUTH_PENDING_KEY);
+        setIsAdminOpen(true);
+      }
+    };
+
+    const hasOAuthParams =
+      window.location.hash.includes('access_token=') ||
+      window.location.search.includes('code=');
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        handleSessionEvaluation(data.session?.user?.email, hasOAuthParams);
+      })
+      .catch(() => {
+        if (isMounted) setAdminAuthChecked(true);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      const shouldAutoOpen =
+        event === 'SIGNED_IN' &&
+        sessionStorage.getItem(OAUTH_PENDING_KEY) === '1';
+      handleSessionEvaluation(session?.user?.email, shouldAutoOpen);
+    });
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleGitHubAdminLogin = async () => {
+    setAdminAuthDeniedMessage(null);
+    setIsLoggingInAdmin(true);
+    sessionStorage.setItem(OAUTH_PENDING_KEY, '1');
+
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'github',
+        options: { redirectTo: window.location.origin },
+      });
+
+      if (error) {
+        sessionStorage.removeItem(OAUTH_PENDING_KEY);
+        setAdminAuthDeniedMessage(`Error d'autenticació: ${error.message}`);
+        setIsLoggingInAdmin(false);
+      }
+    } catch {
+      sessionStorage.removeItem(OAUTH_PENDING_KEY);
+      setAdminAuthDeniedMessage("No s'ha pogut iniciar la sessió amb GitHub.");
+      setIsLoggingInAdmin(false);
+    }
+  };
+
+  const handleAdminSignOut = async () => {
+    sessionStorage.removeItem(OAUTH_PENDING_KEY);
+    await supabase.auth.signOut();
+    setAdminUserEmail(null);
+    setAdminAuthDeniedMessage(null);
+    setIsAdminOpen(false);
+  };
 
   if (loading) {
     return (
@@ -266,9 +369,27 @@ export default function App() {
               <Phone className="w-4 h-4" />
               +34 606 51 99 75
             </a>
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              className="text-xs text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+            >
+              Admin
+            </button>
           </div>
         </div>
       </footer>
+
+      <AdminOrdersModal
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
+        userEmail={adminUserEmail}
+        authChecked={adminAuthChecked}
+        authDeniedMessage={adminAuthDeniedMessage}
+        onGitHubLogin={handleGitHubAdminLogin}
+        onSignOut={handleAdminSignOut}
+        isLoggingIn={isLoggingInAdmin}
+      />
     </div>
   );
 }

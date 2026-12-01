@@ -1,4 +1,5 @@
 import { Package, ArrowRight, KeyRound, Users } from 'lucide-react';
+import OrderFormSection from '../components/OrderFormSection';
 
 interface HomePageProps {
   onNavigate: (page: string) => void;
@@ -85,6 +86,9 @@ export default function HomePage({ onNavigate }: HomePageProps) {
           <ArrowRight className="w-4 h-4 ml-2" />
         </button>
       </section>
+
+      {/* Public Order Form */}
+      <OrderFormSection id="home-comanda" />
     </div>
   );
 }
