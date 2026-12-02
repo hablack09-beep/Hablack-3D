@@ -16,7 +16,6 @@ import crestSanLuis from '../assets/images/crest_clasp_san_luis_1795968728216.jp
 import crestPenyaGirona from '../assets/images/crest_fix2_penya_girona_1795969926381.jpg';
 import crestTtRipoll from '../assets/images/crest_clasp_tt_ripoll_1795968788185.jpg';
 import crestHcSalt from '../assets/images/crest_clasp_hc_salt_1795968830431.jpg';
-import crestHablack from '../assets/images/crest_clasp_hablack_1795968788230.jpg';
 import crestStg from '../assets/images/crest_fix2_stg_1795969926485.jpg';
 import crestTtBisbal from '../assets/images/crest_fix_tt_bisbal_1795969828509.jpg';
 import crestCerva from '../assets/images/crest_clasp_cerva_1795968711349.jpg';
@@ -61,7 +60,6 @@ const SPORTS_CREST_SLIDES: CarouselSlide[] = [
   { src: crestPenyaGirona, alt: 'Clauer 3D Penya Barcelonista de Girona amb anella i mosquetó' },
   { src: crestTtRipoll, alt: 'Clauer 3D Tennis Taula Ripoll amb anella i mosquetó' },
   { src: crestHcSalt, alt: 'Clauer 3D H.C. Salt amb anella i mosquetó' },
-  { src: crestHablack, alt: 'Clauer 3D logotip Hablack amb anella i mosquetó' },
   { src: crestStg, alt: 'Clauer 3D inicials STG amb anella i mosquetó' },
   { src: crestTtBisbal, alt: 'Clauer 3D Club Tennis de Taula La Bisbal amb anella i mosquetó' },
   { src: crestCerva, alt: 'Clauer 3D C.E.R.V.A. amb anella i mosquetó' },
