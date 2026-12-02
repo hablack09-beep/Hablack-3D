@@ -174,7 +174,13 @@ export default function App() {
       case 'club-pricing':
         return <ClubPricingPage />;
       case 'reviews':
-        return <ReviewsPage />;
+        return (
+          <ReviewsPage
+            isAdmin={
+              adminAuthChecked && adminUserEmail?.toLowerCase() === ADMIN_EMAIL
+            }
+          />
+        );
       case 'about':
         return <AboutPage />;
       case 'request':

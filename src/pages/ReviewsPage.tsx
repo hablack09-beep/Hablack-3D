@@ -1,108 +1,180 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Star, Plus, X, User } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import {
+  Star,
+  User,
+  Trash2,
+  Send,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  MessageSquare,
+} from 'lucide-react';
+import { supabase, RessenyaRow } from '../lib/supabase';
 
-interface Review {
-  id: number;
-  author: string;
-  keychainType: string;
-  rating: number;
-  date: string;
-  content: string;
+interface ReviewsPageProps {
+  isAdmin?: boolean;
 }
 
-const INITIAL_REVIEWS: Review[] = [
-  {
-    id: 1,
-    author: 'Oriol Casals',
-    keychainType: 'Escut esportiu del club',
-    rating: 5,
-    date: 'Fa 1 setmana',
-    content:
-      "Vam encarregar 35 clauers amb l'escut del nostre club de bàsquet i han quedat espectaculars. Els colors són molt vius i tots els jugadors el porten penjat a la motxilla!",
-  },
-  {
-    id: 2,
-    author: 'Núria Puigdomènech',
-    keychainType: 'Nom personalitzat 3D',
-    rating: 5,
-    date: 'Fa 2 setmanes',
-    content:
-      'Li vaig demanar clauers amb el nom per a la classe de la meva filla i va ser un encert total. Súper ben acabats, lleugers i sense cap cantell punxegut.',
-  },
-  {
-    id: 3,
-    author: 'Marc Valls',
-    keychainType: 'Model de MakerWorld',
-    rating: 5,
-    date: 'Fa 3 setmanes',
-    content:
-      "Vaig trobar un clauer articulat a MakerWorld, li vaig enviar l'enllaç per correu i en pocs dies ja el tenia a les mans. La qualitat d'impressió és impecable.",
-  },
-  {
-    id: 4,
-    author: 'Carla Ferrer',
-    keychainType: 'Clauer amb Codi QR',
-    rating: 5,
-    date: 'Fa 1 mes',
-    content:
-      "El clauer amb codi QR per al meu estudi funciona de meravella! Tots els clients l'escanegen amb el mòbil a la primera i crida molt l'atenció.",
-  },
-  {
-    id: 5,
-    author: 'Jordi Montserrat',
-    keychainType: 'Comanda per a entitat',
-    rating: 5,
-    date: 'Fa 1 mes',
-    content:
-      'Vam demanar 50 clauers personalitzats per a una caminada popular. Tracte proper per telèfon, preu molt ajustat per tram i entrega puntualíssima.',
-  },
-  {
-    id: 6,
-    author: 'Laia Soler',
-    keychainType: 'Nom personalitzat 3D',
-    rating: 5,
-    date: 'Fa 2 mesos',
-    content:
-      "M'ha encantat com ha quedat el meu clauer personalitzat amb els colors que vaig escollir. Es nota la cura en cada detall i és súper resistent al dia a dia.",
-  },
-];
+function formatReviewDate(isoDate?: string): string {
+  if (!isoDate) return 'Ara mateix';
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return 'Recent';
+  return new Intl.DateTimeFormat('ca-ES', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
+}
 
-export default function ReviewsPage() {
-  const [reviews, setReviews] = useState<Review[]>(INITIAL_REVIEWS);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [authorName, setAuthorName] = useState('');
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
+export default function ReviewsPage({ isAdmin = false }: ReviewsPageProps) {
+  const [reviews, setReviews] = useState<RessenyaRow[]>([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const averageRating =
-    reviews.length > 0
-      ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
-      : '5.0';
+  const [nom, setNom] = useState('');
+  const [estrelles, setEstrelles] = useState<number>(5);
+  const [hoverStar, setHoverStar] = useState<number | null>(null);
+  const [comentari, setComentari] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!authorName.trim() || !comment.trim()) return;
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | number | null>(null);
+  const [deletingId, setDeletingId] = useState<string | number | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-    const created: Review = {
-      id: Date.now(),
-      author: authorName.trim(),
-      keychainType: 'Clauer personalitzat 3D',
-      rating,
-      date: 'Ara mateix',
-      content: comment.trim(),
-    };
+  const formRef = useRef<HTMLElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
-    setReviews((prev) => [created, ...prev]);
-    setAuthorName('');
-    setRating(5);
-    setComment('');
-    setIsModalOpen(false);
+  const fetchReviews = async () => {
+    setLoadingReviews(true);
+    setLoadError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from('ressenyes')
+        .select('id, created_at, nom, estrelles, comentari')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setReviews((data as RessenyaRow[]) || []);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? `No s'han pogut carregar les ressenyes: ${err.message}`
+          : "No s'han pogut carregar les ressenyes."
+      );
+    } finally {
+      setLoadingReviews(false);
+    }
   };
+
+  useEffect(() => {
+    fetchReviews();
+  }, []);
+
+  const totalReviews = reviews.length;
+  const averageNumeric =
+    totalReviews > 0
+      ? reviews.reduce((sum, r) => sum + Math.min(5, Math.max(1, Number(r.estrelles) || 5)), 0) /
+        totalReviews
+      : 0;
+  const averageDisplay = averageNumeric.toFixed(1);
+  const roundedStars = Math.round(averageNumeric);
+
+  const scrollToForm = () => {
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => nameInputRef.current?.focus(), 350);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError(null);
+    setSubmitSuccess(null);
+
+    const trimmedNom = nom.trim();
+    const trimmedComentari = comentari.trim();
+    const safeStars = Math.min(5, Math.max(1, Math.round(estrelles)));
+
+    if (!trimmedNom || !trimmedComentari) {
+      setSubmitError('Introdueix el teu nom i el teu comentari per publicar la ressenya.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const { data, error } = await supabase
+        .from('ressenyes')
+        .insert([
+          {
+            nom: trimmedNom,
+            estrelles: safeStars,
+            comentari: trimmedComentari,
+          },
+        ])
+        .select('id, created_at, nom, estrelles, comentari')
+        .single();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (data) {
+        setReviews((prev) => [data as RessenyaRow, ...prev]);
+      } else {
+        await fetchReviews();
+      }
+
+      setNom('');
+      setEstrelles(5);
+      setHoverStar(null);
+      setComentari('');
+      setSubmitSuccess('Gràcies! La teva ressenya s’ha publicat correctament.');
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? `No s'ha pogut desar la ressenya: ${err.message}`
+          : "No s'ha pogut desar la ressenya. Torna-ho a provar."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteReview = async (id: string | number) => {
+    setDeleteError(null);
+    setDeletingId(id);
+
+    try {
+      const { error } = await supabase.from('ressenyes').delete().eq('id', id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      setReviews((prev) => prev.filter((item) => item.id !== id));
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error
+          ? `No s'ha pogut eliminar la ressenya: ${err.message}`
+          : "No s'ha pogut eliminar la ressenya."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const activeStarPreview = hoverStar ?? estrelles;
 
   return (
     <div className="max-w-6xl mx-auto py-10 px-4 sm:px-6 space-y-12">
-      {/* Header + Summary + Add Review Button */}
+      {/* Header + Real Average Summary */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-slate-200 pb-8">
         <div className="max-w-2xl">
           <p className="text-sm font-medium text-primary-600 mb-2">
@@ -115,185 +187,344 @@ export default function ReviewsPage() {
             Descobreix què opinen particulars i clubs esportius que ja porten els seus clauers personalitzats en 3D.
           </p>
 
-          <div className="mt-5 flex items-center gap-3">
-            <div className="flex items-center text-amber-400" aria-label={`Puntuació ${averageRating} sobre 5`}>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <div
+              className="flex items-center text-amber-400"
+              aria-label={
+                totalReviews > 0
+                  ? `Puntuació mitjana ${averageDisplay} sobre 5`
+                  : 'Sense valoracions encara'
+              }
+            >
               {[1, 2, 3, 4, 5].map((star) => (
-                <Star key={star} className="w-5 h-5 fill-current" />
+                <Star
+                  key={star}
+                  className={`w-5 h-5 ${
+                    totalReviews > 0 && star <= roundedStars
+                      ? 'fill-current text-amber-400'
+                      : 'text-slate-300'
+                  }`}
+                />
               ))}
             </div>
             <span className="font-mono tabular-nums text-lg font-bold text-slate-900">
-              {averageRating}/5
+              {totalReviews > 0 ? `${averageDisplay}/5` : '—/5'}
             </span>
             <span className="text-sm text-slate-500">
-              · <span className="font-mono tabular-nums">{reviews.length}</span> valoracions
+              · <span className="font-mono tabular-nums">{totalReviews}</span>{' '}
+              {totalReviews === 1 ? 'valoració' : 'valoracions'}
             </span>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setIsModalOpen(true)}
+          onClick={scrollToForm}
           className="inline-flex items-center justify-center px-6 py-3.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start md:self-end"
         >
-          <Plus className="w-4 h-4 mr-2 shrink-0" />
-          Posar una opinió
+          <MessageSquare className="w-4 h-4 mr-2 shrink-0" />
+          Deixar una opinió
         </button>
       </div>
 
-      {/* Reviews Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {reviews.map((review, index) => (
-          <motion.article
-            key={review.id}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, delay: Math.min(index, 5) * 0.04 }}
-            className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 flex flex-col justify-between"
+      {/* Inline Add Review Form */}
+      <section
+        ref={formRef}
+        id="formulari-ressenya"
+        aria-labelledby="add-review-title"
+        className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8"
+      >
+        <div className="max-w-3xl">
+          <h2
+            id="add-review-title"
+            className="text-2xl font-bold font-heading text-slate-900 mb-1.5"
           >
-            <div>
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                    <User className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h2 className="font-bold font-heading text-slate-900 leading-tight">
-                      {review.author}
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {review.keychainType} · {review.date}
-                    </p>
-                  </div>
-                </div>
+            Explica’ns la teva experiència
+          </h2>
+          <p className="text-sm text-slate-600 mb-6">
+            Si ja tens el teu clauer o figura 3D de Hablack&apos;s 3d, comparteix la teva valoració amb altres clients.
+          </p>
 
-                <div className="flex items-center text-amber-400 shrink-0" aria-label={`${review.rating} de 5 estrelles`}>
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      className={`w-4 h-4 ${
-                        star <= review.rating ? 'fill-current' : 'text-slate-200'
-                      }`}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <p className="text-slate-700 leading-relaxed">
-                «{review.content}»
-              </p>
-            </div>
-          </motion.article>
-        ))}
-      </div>
-
-      {/* Add Review Modal (Session Only) */}
-      <AnimatePresence>
-        {isModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 max-w-lg w-full shadow-xl"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="review-modal-title"
+          {submitSuccess && (
+            <div
+              role="status"
+              className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
             >
-              <div className="flex items-center justify-between gap-4 mb-6">
-                <h2 id="review-modal-title" className="text-2xl font-bold font-heading text-slate-900">
-                  Posar una opinió
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                  aria-label="Tancar formulari"
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <p className="text-sm font-medium leading-relaxed">{submitSuccess}</p>
+            </div>
+          )}
+
+          {submitError && (
+            <div
+              role="alert"
+              className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+            >
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <p className="text-sm font-medium leading-relaxed">{submitError}</p>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 items-start">
+              {/* Nom */}
+              <div>
+                <label
+                  htmlFor="review-author"
+                  className="block text-sm font-medium text-slate-800 mb-1.5"
                 >
-                  <X className="w-5 h-5" />
-                </button>
+                  Nom <span className="text-red-600" aria-hidden="true">*</span>
+                </label>
+                <input
+                  ref={nameInputRef}
+                  id="review-author"
+                  type="text"
+                  required
+                  value={nom}
+                  onChange={(e) => setNom(e.target.value)}
+                  placeholder="El teu nom"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-colors"
+                />
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-5">
-                <div>
-                  <label htmlFor="review-author" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    El teu nom
-                  </label>
-                  <input
-                    id="review-author"
-                    type="text"
-                    required
-                    value={authorName}
-                    onChange={(e) => setAuthorName(e.target.value)}
-                    placeholder="Ex. Marc Garcia"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <span className="block text-sm font-medium text-slate-700 mb-2">
-                    Valoració amb estrelles
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
+              {/* Estrelles clicables */}
+              <div>
+                <span className="block text-sm font-medium text-slate-800 mb-1.5">
+                  Puntuació <span className="font-mono tabular-nums text-slate-500">({estrelles}/5)</span>
+                </span>
+                <div
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2"
+                  onMouseLeave={() => setHoverStar(null)}
+                >
+                  {[1, 2, 3, 4, 5].map((star) => {
+                    const active = star <= activeStarPreview;
+                    return (
                       <button
                         key={star}
                         type="button"
-                        onClick={() => setRating(star)}
-                        aria-label={`${star} estrelles`}
-                        className="p-1 focus:outline-none cursor-pointer transition-transform hover:scale-110"
+                        onClick={() => setEstrelles(star)}
+                        onMouseEnter={() => setHoverStar(star)}
+                        aria-label={`${star} ${star === 1 ? 'estrella' : 'estrelles'}`}
+                        aria-pressed={estrelles === star}
+                        className="p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-md cursor-pointer transition-transform hover:scale-110"
                       >
                         <Star
-                          className={`w-7 h-7 ${
-                            star <= rating ? 'text-amber-400 fill-current' : 'text-slate-200'
+                          className={`w-6 h-6 transition-colors ${
+                            active ? 'text-amber-400 fill-current' : 'text-slate-300'
                           }`}
                         />
                       </button>
-                    ))}
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Comentari */}
+            <div>
+              <label
+                htmlFor="review-comment"
+                className="block text-sm font-medium text-slate-800 mb-1.5"
+              >
+                Comentari <span className="text-red-600" aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="review-comment"
+                rows={3}
+                required
+                value={comentari}
+                onChange={(e) => setComentari(e.target.value)}
+                placeholder="Explica’ns què t’han semblat els teus clauers o figures personalitzades..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-primary-600 focus:outline-none focus:ring-2 focus:ring-primary-500/20 transition-colors resize-y"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <p className="text-xs text-slate-500">
+                La teva valoració s’afegirà directament a la llista pública d’opinions.
+              </p>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 disabled:opacity-70 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin shrink-0" />
+                    Publicant opinió...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4 mr-2 shrink-0" />
+                    Publicar opinió
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      {deleteError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+        >
+          <div className="flex items-center gap-2.5">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+            <p className="text-sm font-medium">{deleteError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDeleteError(null)}
+            className="text-xs font-medium underline cursor-pointer"
+          >
+            Amagar
+          </button>
+        </div>
+      )}
+
+      {/* Real Reviews Grid / Loading / Empty */}
+      {loadingReviews ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {[1, 2, 3, 4].map((skeleton) => (
+            <div
+              key={skeleton}
+              className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 space-y-4 animate-pulse"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-full bg-slate-100" />
+                  <div className="space-y-2">
+                    <div className="h-4 w-32 bg-slate-100 rounded" />
+                    <div className="h-3 w-20 bg-slate-100 rounded" />
                   </div>
                 </div>
+                <div className="h-4 w-24 bg-slate-100 rounded" />
+              </div>
+              <div className="h-4 w-full bg-slate-100 rounded" />
+              <div className="h-4 w-4/5 bg-slate-100 rounded" />
+            </div>
+          ))}
+        </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-4"
+        >
+          <AlertCircle className="w-8 h-8 text-red-600 mx-auto" />
+          <p className="text-sm font-medium text-red-900">{loadError}</p>
+          <button
+            type="button"
+            onClick={fetchReviews}
+            className="inline-flex items-center px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+          >
+            Tornar a intentar
+          </button>
+        </div>
+      ) : reviews.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+          <MessageSquare className="w-9 h-9 text-slate-300 mx-auto mb-3" />
+          <p className="text-lg font-semibold font-heading text-slate-900">
+            Encara no hi ha ressenyes. Sigues el primer a opinar!
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {reviews.map((review, index) => {
+            const safeRating = Math.min(5, Math.max(1, Number(review.estrelles) || 5));
+            const isConfirming = confirmDeleteId === review.id;
+            const isDeleting = deletingId === review.id;
 
+            return (
+              <motion.article
+                key={review.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2, delay: Math.min(index, 5) * 0.04 }}
+                className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 flex flex-col justify-between"
+              >
                 <div>
-                  <label htmlFor="review-comment" className="block text-sm font-medium text-slate-700 mb-1.5">
-                    El teu comentari
-                  </label>
-                  <textarea
-                    id="review-comment"
-                    rows={4}
-                    required
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="Explica'ns què t'han semblat els teus clauers personalitzats..."
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none resize-none text-slate-900"
-                  />
+                  <div className="flex items-start justify-between gap-4 mb-5">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-11 h-11 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+                        <User className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="font-bold font-heading text-slate-900 leading-tight truncate">
+                          {review.nom}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1 font-mono tabular-nums">
+                          {formatReviewDate(review.created_at)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div
+                        className="flex items-center text-amber-400 shrink-0"
+                        aria-label={`${safeRating} de 5 estrelles`}
+                      >
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`w-4 h-4 ${
+                              star <= safeRating ? 'fill-current' : 'text-slate-200'
+                            }`}
+                          />
+                        ))}
+                      </div>
+
+                      {isAdmin && !isConfirming && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(review.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                          title="Eliminar ressenya"
+                          aria-label={`Eliminar ressenya de ${review.nom}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">
+                    «{review.comentari}»
+                  </p>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-                  >
-                    Cancel·lar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!authorName.trim() || !comment.trim()}
-                    className="px-5 py-2.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    Publicar opinió
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                {isAdmin && isConfirming && (
+                  <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+                    <span className="text-xs font-medium text-red-700">
+                      Vols eliminar aquesta ressenya?
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-1 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                      >
+                        Cancel·lar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => handleDeleteReview(review.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors cursor-pointer disabled:opacity-70"
+                      >
+                        {isDeleting && <Loader2 className="w-3 h-3 animate-spin" />}
+                        Esborrar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

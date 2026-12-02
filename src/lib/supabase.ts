@@ -31,6 +31,14 @@ export interface ComandaRow {
   estat?: string | null;
 }
 
+export interface RessenyaRow {
+  id: string | number;
+  created_at?: string;
+  nom: string;
+  estrelles: number;
+  comentari: string;
+}
+
 export function normalizeOrderStatus(status?: string | null): OrderStatus {
   if (
     status === 'Pendent' ||
