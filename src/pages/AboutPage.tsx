@@ -1,4 +1,4 @@
-import { Award, ExternalLink, Globe } from 'lucide-react';
+import { ExternalLink, Globe } from 'lucide-react';
 
 const models = [
   { id: 1, src: '/model1.png' },
@@ -52,15 +52,9 @@ export default function AboutPage() {
           </div>
         </div>
 
-        {/* Stats + MakerWorld Profile CTA */}
-        <div className="pt-8 border-t border-slate-200 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-200 text-center">
-            <Award className="w-8 h-8 text-primary-600 mb-2" />
-            <p className="text-4xl font-bold font-mono tabular-nums text-slate-900">7</p>
-            <p className="text-sm text-slate-600 mt-1">Peces impreses</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center p-6 bg-slate-50 rounded-xl border border-slate-200 text-center">
+        {/* MakerWorld Profile CTA */}
+        <div className="pt-8 border-t border-slate-200">
+          <div className="flex flex-col items-center justify-center p-6 sm:p-8 bg-slate-50 rounded-xl border border-slate-200 text-center max-w-xl mx-auto">
             <Globe className="w-8 h-8 text-primary-600 mb-2" />
             <p className="font-bold font-heading text-slate-900 mb-1">
               El meu perfil a MakerWorld
