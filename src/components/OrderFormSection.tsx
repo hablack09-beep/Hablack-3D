@@ -108,34 +108,32 @@ export default function OrderFormSection({ id = 'comanda' }: OrderFormSectionPro
       let logoPublicUrl: string | null = null;
 
       if (logoFile) {
-        const rawExt = logoFile.name.split('.').pop()?.toLowerCase() || 'png';
-        const cleanExt = rawExt.replace(/[^a-z0-9]/g, '') || 'png';
-        const cleanBase =
-          logoFile.name
-            .replace(/\.[^/.]+$/, '')
-            .toLowerCase()
-            .replace(/[^a-z0-9_-]/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 40) || 'logo';
+        try {
+          const rawExt = logoFile.name.split('.').pop()?.toLowerCase() || '';
+          const cleanExt = rawExt.replace(/[^a-z0-9]/g, '') || 'png';
+          const fileName = `${Date.now()}.${cleanExt}`;
 
-        const fileName = `${Date.now()}-${cleanBase}.${cleanExt}`;
+          const { error: uploadError } = await supabase.storage
+            .from('logos')
+            .upload(fileName, logoFile, {
+              contentType: logoFile.type,
+              upsert: true,
+            });
 
-        const { error: uploadError } = await supabase.storage
-          .from('logos')
-          .upload(fileName, logoFile, {
-            contentType: logoFile.type,
-            upsert: false,
-          });
+          if (uploadError) {
+            console.error('Error en pujar la imatge del logo a Supabase Storage:', uploadError);
+            logoPublicUrl = null;
+          } else {
+            const { data: publicUrlData } = supabase.storage
+              .from('logos')
+              .getPublicUrl(fileName);
 
-        if (uploadError) {
-          throw new Error(`No s'ha pogut pujar la imatge del logo: ${uploadError.message}`);
+            logoPublicUrl = publicUrlData.publicUrl;
+          }
+        } catch (uploadErr) {
+          console.error('Excepció en pujar la imatge del logo a Supabase Storage:', uploadErr);
+          logoPublicUrl = null;
         }
-
-        const { data: publicUrlData } = supabase.storage
-          .from('logos')
-          .getPublicUrl(fileName);
-
-        logoPublicUrl = publicUrlData.publicUrl;
       }
 
       const { error: insertError } = await supabase.from('comandes').insert([

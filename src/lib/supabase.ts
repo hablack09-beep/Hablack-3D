@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 
-const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://ylrqdsuvqdiugxpugrs.supabase.co';
+const rawSupabaseUrl =
+  import.meta.env.VITE_SUPABASE_URL || 'https://ylrqdsuvqdiiugxpugrs.supabase.co';
+const SUPABASE_URL = rawSupabaseUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
 const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env.VITE_SUPABASE_KEY ||
   'sb_publishable_kwVI4o3_N_LQcY6hd-qT7w_zu8jdrw5';
